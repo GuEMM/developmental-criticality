@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the article below."
+title: "Code of: Developmental Reorganization of Neuronal Activity from One-Mode to Many-Mode Criticality"
+type: software
+version: 1.0.0
+license: MIT
+authors:
+  - family-names: Menesse
+    given-names: Gustavo
+preferred-citation:
+  type: article
+  title: "Developmental Reorganization of Neuronal Activity from One-Mode to Many-Mode Criticality"
+  authors:
+    - family-names: Menesse
+      given-names: Gustavo
+    - family-names: Torres
+      given-names: "Joaquín J."
+    - family-names: Toribio
+      given-names: "Enrique G."
+    - family-names: Millán
+      given-names: "Ana P."
+    - family-names: Di Santo
+      given-names: Serena
+  year: 2026
+  status: in-preparation
+  # When the article is out, delete the line `status` and add:
+  # journal: "..."
+  # doi: 10.xxxx/xxxxx

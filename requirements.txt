@@ -1,0 +1,12 @@
+numpy
+scipy
+pandas
+pyyaml
+matplotlib
+networkx
+jupyter
+h5py          # reads the .jld2 simulations of the phase diagram (Fig. 5)
+
+# Only to recompute the deconvolution from the raw Suite2p folders (step 1 without --from-dfspk):
+# suite2p
+# torch

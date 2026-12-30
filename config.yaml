@@ -1,0 +1,351 @@
+# Central configuration for the whole pipeline.
+# Every script reads this file; change paths or parameters here, not in the code.
+
+paths:
+  # All paths are relative to this file (absolute paths also work).
+  # Default layout: the input files in data/ inside the repository:
+  #   data/Selected_data_Majnik.m                  cells kept on each day
+  #   data/Adults_cells_position_snr_0.6.mat       adult cell positions
+  #   data/dF_allSubjects/dfspk_Sub_*.npy          developmental and adult deconvolved activity
+  development_fspk: data/dF_allSubjects          # dfspk_Sub_<subject>_day_<age>_.npy (all ROIs)
+  selected_cells: data/Selected_data_Majnik.m
+  adult_fspk: data/dF_allSubjects                # dfspk_Sub_<subject>_day_55_plane_<p>_*.npy
+  adult_positions: data/Adults_cells_position_snr_0.6.mat
+  # Optional: the adult dataset as downloaded (Pachitariu et al. 2026, doi:10.25378/janelia.27854448),
+  # one folder per subject with sp.npy, snr.npy, iplane.npy, xpos.npy, ypos.npy. Step 2 selects the
+  # cells with SNR > adult.snr_threshold from it and writes adult_fspk and adult_positions.
+  adult_raw: data/raw/Pachitariu_data
+  # Optional: raw Suite2p folders of the Majnik et al. dataset (one folder per subject, one
+  # session folder per day with suite2p/plane0/). Only needed to recompute dF/F and the
+  # deconvolution (step 1 without --from-dfspk) and for the field of view in Fig. 1.
+  development_raw: data/raw/Majnik_data
+  # Model simulations (FiringSeries, Cltw, CouplingMatrix files of each Case_<k>), written by
+  # notebooks/02_model.ipynb or scripts/07_simulate_model.py
+  model_sims: results/model_sims
+  # Simulations of the phase diagram (Fig. 5): one .jld2 file per (muE, q, g) with the PID array
+  phase_diagram_sims: data/phase_diagram/Results_N_2000_Nsam_100
+  results: results
+
+development:
+  # Postnatal days recorded for each subject, in chronological order.
+  # Session folders are sorted by name and matched to these ages one to one.
+  subjects:
+    jm031: [7, 8, 9, 10, 11, 12, 13]
+    jm032: [7, 8, 9, 10, 11, 12, 13]
+    jm038: [8, 9, 10, 11, 12, 13, 14]
+    jm039: [8, 9, 10, 11, 12, 13, 14]
+    jm040: [9, 10, 11, 12, 13, 14]
+    jm046: [8, 9, 10, 11, 12, 13, 14]
+  # Letters used for subjects in the figures (Subject A, B, ...).
+  subject_labels: {jm031: A, jm032: B, jm038: C, jm039: D, jm040: E, jm046: F}
+
+  frame_rate_hz: 30            # nominal; step 1 also reports the measured rate when timestamps exist
+  indicator: GCaMP8m
+  indicator_tau_s: {GCaMP6s: 1.8, GCaMP8m: 0.4}
+
+  neuropil_coefficient: 0.8    # Fc = F - 0.8 * Fneu
+
+  baseline_f0:                 # running percentile baseline for dF/F
+    window_s: 20
+    percentile: 8
+
+  # ROIs kept if their noise level nu (Rupprecht et al. 2021, percent dF/F per sqrt(Hz)) is
+  # below this threshold (constant traces are always removed). 300 removes only constant traces;
+  # typical values of nu are 1-10. Used by step 1 from the raw data only.
+  noise_threshold_percent: 300
+
+  deconvolution:               # suite2p OASIS
+    baseline: maximin
+    sig_baseline_frames: 10
+    win_baseline_s: 60
+    batch_size: 100
+    device: cuda               # use "cpu" if no GPU is available
+
+  # Order of the cells present on all days: "set" (order of Python's set intersection, used in the article) or
+  # "sorted" (ascending ROI index). Community files store positions in this list, so keep it fixed once
+  # communities have been detected.
+  cell_order: set
+
+adult:
+  frame_rate_hz: 22
+  snr_threshold: 0.6           # cells with snr.npy > this value are kept (step 2, from paths.adult_raw)
+  subject_labels: {FFXa15: Ad, FFXa16: Bd, FRLCAG10: Cd, FRLCAG11: Dd, FRLCAG5: Ed}
+
+analysis:
+  window_s: 1.0                # coarse-graining window (Delta T)
+  # Development: the first `segment_s` seconds of each recording.
+  # Adult: all consecutive segments of `segment_s` seconds, results averaged over segments.
+  segment_s: 1200
+  n_neurons: 100               # neurons per random subset (N)
+  min_community_size: 100      # communities with fewer neurons are not analysed
+
+communities:
+  # Detected on each recording day of each subject and on each adult plane, on the correlation matrix with negative
+  # correlations set to 0. Consensus clustering (Lancichinetti & Fortunato 2012): how often each pair of neurons is
+  # in the same community over n_runs Louvain runs, then Louvain on that matrix until the runs agree.
+  consensus_clustering:
+    threshold: 0.5             # co-assignment frequencies below this are set to 0
+    min_stability: 0.8         # real community: its neurons together in >= 80 % of runs on average
+    # real community: cohesion (within - between correlation, relative to within) at least this
+    # fraction of the most cohesive community of the recording; removes groups of neurons that
+    # belong to no module but that Louvain consistently puts together
+    min_relative_cohesion: 0.5
+  n_runs: 50                   # Louvain repetitions
+  resolution: 1.0
+  min_consistent: 10           # minimum size of a consensus community
+  # Which neurons are analysed. The recording is first tested for group structure (number of correlation modes above
+  # the noise level). Fewer than two modes, or no accepted community: the whole population as one group. Accepted
+  # communities of at least analysis.min_community_size neurons: those. Only smaller ones: the recording is excluded
+  # if together they hold at least min_coverage of the cells (modular structure with small modules), and otherwise
+  # the whole population is analysed.
+  structure:
+    n_shuffles: 20             # circular shifts used to estimate the noise level of the eigenvalues
+    seed: 0
+    min_coverage: 0.5
+  seed: 1234                   # Python `random` seed, set once per batch of recordings
+
+measures:
+  n_subsets: 30                # random subsets of n_neurons per community
+  seed: 0                      # numpy seed for the subsets
+  # Noise level of the eigenvalue spectrum: each subset's coarse-grained series shifted by
+  # independent random lags this many times. Gives n_modes (eigenvalues above the noise level), the noise
+  # spectrum drawn in Fig. 1, and the sampling noise removed from delta c (delta c*).
+  noise_shuffles: 20
+
+pid:
+  source_sizes: [1, 49]        # single neurons, and the largest groups (Fig. 6)
+  # Developmental days analysed: "all" (Fig. 6 uses P8 and P14, the supplementary figure every day;
+  # slow) or a list such as [8, 14]. Days already computed are kept when more are added.
+  ages: all
+  n_subsamples: 30             # random sets of n_neurons per community
+  n_source_draws: 1000         # random source pairs per set
+  n_shuffles: 20               # circular shifts of the target for the bias estimate
+  seed: 0
+
+figure1:                       # one row per recording shown in Fig. 1 (age, or plane for adults)
+  # Community colors: hsv_r(linspace(0, 0.75, n)), n = number of communities
+  # drawn but at least min_colors, so the first communities have the same colors in every row
+  # (3: red, blue, green). A row can set its own n with n_colors.
+  min_colors: 3
+  # Labels c-bar / delta-c in the histogram, per row:
+  #   hist_labels: right (default) or left: stacked on that side, the first community lowest;
+  #                spread: each above its own distribution, ordered by mean correlation
+  #   hist_ylim:   top of the y axis (default: 1.12 x the highest bar; 1.36 x with spread)
+  #   hist_text:   explicit positions, [[x, y], ...] per community in data coordinates
+  rows:
+    - {subject: jm032, age: 7, hist_labels: spread}
+    - {subject: jm032, age: 13}
+    - {subject: FRLCAG11, plane: 0}
+  raster_smooth_s: 0.3         # rasters: Gaussian smoothing of the deconvolved activity (s), only for the picture
+  colormap_development: hsv_r  # community colors
+  colormap_adult: jet
+  synchrony_label: '$\chi^2$'  # synchrony measure chi^2 (Golomb & Rinzel 1994): Figs. 1-3 and the supplementary
+  hist_bins_development: [-0.25, 1, 20]   # start, stop, number of edges
+  hist_bins_adult: [-0.5, 1, 30]
+
+figure2:                       # box plots across ages (src/devcrit/figure2.py)
+  groups: [8, 9, 10, 11, 12, 13, 14, Adult]   # P7 left out: a single subject
+  # Panels of Fig. 2 (stacked, one file each)
+  figures:
+    - {name: sim_ipr, measures: [chi2, ipr_max], size_cm: [12, 10]}
+    - {name: corr, measures: [mean_corr, std_corr_corrected], size_cm: [12, 10], point_size: 10}   # delta c corrected for sampling noise (Methods)
+  show_n: true                 # number of subjects in each box, under the tick labels
+  # Comparisons drawn on the figures (one- or two-sided, as listed; state it in the captions).
+  # position: bottom draws the bracket under the boxes; cc: bracket height.
+  tests:
+    chi2:      [{a: 14, b: Adult, alternative: two-sided}, {a: 8, b: Adult, alternative: greater}]
+    ipr_max:   [{a: 14, b: Adult, alternative: less, position: bottom, cc: 0.3}, {a: 8, b: Adult, alternative: less}]
+    mean_corr: [{a: 14, b: Adult, alternative: two-sided}, {a: 8, b: Adult, alternative: greater}]
+    std_corr_corrected: [{a: 14, b: Adult, alternative: less, cc: 0.06}, {a: 8, b: Adult, alternative: two-sided}]
+  # Every comparison is run with the rank test (stars of the figures) and with this permutation test (tables)
+  permutation:
+    statistic: mean_difference # or median_difference
+    n_resamples: 100000        # more than all relabellings for these group sizes: exact test
+    seed: 0
+
+model:                         # model network and panels (Figs. 3, 4 and 6)
+  f: 0.8                       # excitatory fraction
+  sigma_sqrtN: 0.05            # std of the weights times sqrt(N)
+  # Points of the parameter space (g, q, muE * sqrt(N)) shown in Figs. 3, 4 and 6
+  points:
+    1: {g: -1.7, q: 0.44, muE_sqrtN: 0.1}    # early, one-mode (outlier near 1: 0.905 in theory)
+    2: {g: -4.0, q: 0.55, muE_sqrtN: 0.3}     # late: mean E and I input balanced; more connected than early (synaptogenesis)
+    3: {g: -5.0, q: 0.25, muE_sqrtN: 0.85}    # adult, many-mode (bulk radius near 1)
+  network:                     # simulation of one point (src/devcrit/network.py)
+    N: 2000                    # neurons (the points above are defined for N = 2000: the outlier grows with sqrt(N))
+    tau: 1.0                   # time constant
+    noise: 1.0                 # noise amplitude sigma
+    # Heterogeneity of the private noise: neuron i receives noise of variance sigma^2 d_i, d_i lognormal
+    # with mean 1 and this log-standard deviation. 0: the same noise for every neuron (the model of the
+    # paper). It does not change the coupling matrix (spectrum, stability, phase diagram). Values > 0 widen
+    # the correlation distribution as in the data, but do not produce the subleading collective modes of
+    # the data (lambda1/lambda2, their IPR) nor large-group synergy (control in the Supplementary).
+    noise_sD: 0
+    T: 10000                   # simulated time (units of tau)
+    dt: 0.1                    # Euler-Maruyama step
+    transient: 500             # time discarded at the start
+    n_record: 100              # neurons recorded (random subset), as the data subsets
+    # Field of view: this many neurons drawn at random from the whole network; its functional communities
+    # are detected on the exact correlations as in the data, and the recorded sets of every model analysis (Fig. 5
+    # aside) are drawn from the largest one with at least n_record neurons, or from the whole network if there is
+    # none. Also the Fig. 3 raster, ordered by community with the analysed one marked.
+    fov: 400
+    seed: 0                    # network, recorded neurons and noise
+    # Optional, seed of single cases (model.points keys) in Fig. 3, replacing `seed` for them, e.g. {3: 13}
+    case_seeds: {}
+  raster_last_steps: 5000      # raster of Fig. 3: last 5000 steps (500 tau) of the z-scored activity
+  hist_bins: [[-0.1, 1, 45], [-0.4, 1, 43], [-0.5, 1, 30]]   # per case: start, stop, number of edges
+  hist_text: [[0.88, 3.85], [0.7, 4.6], [0.575, 2.9]]         # per case: c-bar / delta-c text (data coordinates); null: top right
+  # coupling spectrum limits [[xmin, xmax], [ymin, ymax]]; null: [-2.1, 0.1] x [-1.1, 1.1] widened
+  # to show every eigenvalue (the outlier of point 3 is at about -2.7)
+  coupling_lim: null
+  spectrum_lim: [0.01, 100]    # limits of the eigenvalue axes of Fig. 3
+  pid:
+    n_draws: 100               # random source pairs per set (target neuron as in the data)
+  # Structured background input (src/devcrit/background.py; Supplementary, Development under a structured
+  # background). Besides its private noise (variance `private` x noise^2), every neuron receives a shared input
+  # from external sources: `groups` input groups (each neuron in one; total strength group_strength) and
+  # random input patterns ([number, total strength, a, fraction]): sources of heterogeneous strength, a few strong
+  # and many weak, ~ k^-a (pattern_profile: power; a = 0: all equal) or with another profile (see pattern_profile).
+  # Noise matrix
+  # Q = private I + scale B B^T. The input structure is the same at every stage; its strength `scale` is set
+  # per stage (linear in age between stages along the trajectory): strong early, weak at the late stage,
+  # absent in adults. It does not change the coupling matrix (spectrum, stability, phase diagram; Fig. 5 has no
+  # input). enabled: false gives the network-intrinsic dynamics (network driven by private noise only).
+  background:
+    enabled: true
+    private: 0.5
+    groups: 3
+    group_strength: 1.0
+    patterns: [[100, 4.0, 1.0, 1.0]]  # [number of sources, total strength, profile parameter a, fraction of neurons each source reaches]
+    pattern_profile: power       # strengths of the sources: power (~ k^-a), lognormal (random, log-SD a), exponential (~ exp(-k/a)) or two_level (strongest tenth a times stronger)
+    group_centred: true          # group input = indicator minus its mean (false: adds to the uniform mode)
+    equal_input: true            # every neuron receives the same total input from the patterns (false: Gaussian weights, unequal)
+    scale: {Early: 1.0, Late: 0.15, Adult: 0.0}
+    seed: 100
+
+figure4:                       # phase diagram and developmental trajectory (src/devcrit/phase_figures.py)
+  g_early: 1.7                 # I/E ratio of the early and adult stages: P8 and P30, layer IV
+  g_adult: 5.0                 # pyramidal neurons (Zhang et al. 2011)
+  stages: {Early: 1, Late: 2, Adult: 3}   # model.points of the stages (Figs. 3 and 6); the trajectory is a smooth curve through them
+  # end of the alternative trajectory with increasing connectivity (magenta; stable, but not biologically plausible)
+  alternative_end: {g: 5.0, q: 0.75, muE_sqrtN: 0.85}
+  alternative_m_exponent: 4    # along it muE*sqrt(N) rises as ((g - g_early) / (g_adult - g_early))**4: stable all the way
+  g_age_exponent: 0.5          # trajectory: q follows panel (c); g rises with age**0.5 (fast early I/E maturation; 1 crosses the Type-I surface)
+  cross_at: [3.1, 0.62]        # magenta cross on the increasing-q trajectory (not biologically plausible): [g, q] or auto (its middle)
+  muE_curves: [0.1, 0.3, 0.55, 0.7, 0.85]   # muE*sqrt(N) of the critical lines in panel (b); the last one is the adult value
+
+supplementary_modes:           # modes above the noise level per subject across ages (figure2.modes_trend)
+  size_cm: [12, 8]
+  cmap: tab10                  # one colour per developmental subject
+
+supplementary_dominance:       # lambda_1/lambda_2, communities against all cells (figure2.dominance_figure)
+  size_cm: [14, 7]
+
+supplementary_modularity:      # communities of every subject and day: field of view and raster grids (modularity.py)
+  width_cm: 17                 # printed width of each grid (your \textwidth); include at natural size
+  max_height_cm: 22            # taller grids get smaller panels (and are narrower)
+  aspect: {fov: 1.0, raster: 0.75}   # panel height / width
+
+supplementary_adult_hist:      # correlation distributions of every adult community (figure1.adult_histograms)
+  width_cm: 10
+  row_height_cm: 1.9           # per community
+  n_columns: 2                 # groups arranged in this many columns (1: one long column)
+  cmap: Blues
+  ymax: 10
+  xlim: [-0.25, 1.05]
+  show_corrected: true         # also print delta c corrected for sampling noise
+
+supplementary_trajectory:      # model measures along the trajectory of Fig. 4 (src/devcrit/trajectory.py)
+  n_points: 7                  # points on the trajectory, Early, Late and Adult among them (evenly spaced along it in the (g, q) plane)
+  n_networks: 20               # independent networks per point (one box = these networks)
+  n_subsets: 30                # random sets of model.network.n_record neurons per network, averaged (as the data)
+  seed: 0
+  show_network_alone: true     # also the network-intrinsic dynamics: homogeneous noise, no input (open markers, dashed: median, IQR)
+  legend_loc: upper right      # legend of the two versions, in the first panel of each figure
+  figures:                     # drawn as Fig. 2
+    - {name: sim_ipr, measures: [chi2, ipr_max], size_cm: [12, 10]}
+    - {name: corr, measures: [mean_corr, std_corr], size_cm: [12, 10], point_size: 10}
+  pid:                         # PID of each network, for each size in pid.source_sizes
+    n_subsets: 30              # random sets of n_record neurons per network
+    n_draws: 100               # random source pairs per set
+    size_cm: [12, 18]          # Red, Un, Syn, MI stacked, as the supplementary PID figure of the data
+
+phase_diagram:                 # simulations across the (g, q, muE) space, Fig. 5 (src/devcrit/phase_diagram.py)
+  N: 2000
+  sigma_sqrtN: 0.25            # weight spread used in these simulations (Fig. 5 caption)
+  n_sub: 100                   # subsystem size; source sizes round(linspace(1, n_sub/2 - 1, n))
+  figure5:
+    muE_sqrtN: 0.5
+    source_sizes: [1, 13, 49]  # rows (a), (b), (c)
+    cmap: Spectral_r
+    size_cm: [20, 15]
+  supplementary_muE_sqrtN: [0.4, 0.85]   # the same figure at the simulated values closest to these (Supplementary; file names give the value used)
+  mark_stages: true            # star: the model stage (figure4.stages) with the same muE*sqrt(N)
+
+supplementary_pid:             # PID measures across ages, as Fig. 2 (src/devcrit/figure2.py)
+  groups: [8, 9, 10, 11, 12, 13, 14, Adult]
+  size_cm: [12, 18]
+  tests:                       # the same comparisons for Red, Un, Syn and MI
+    - {a: 8, b: 14, alternative: two-sided}
+    - {a: 14, b: Adult, alternative: two-sided}
+    - {a: 8, b: Adult, alternative: two-sided}
+  brackets: false              # no significance brackets (p-values in the tables)
+
+supplementary_background:      # structured background (Supplementary; src/devcrit/background.py, step 10)
+  n_networks: 5                # networks per point (each with its own input structure)
+  n_sets: 10                   # random sets of model.network.n_record neurons of the analysed community
+  n_draws: 40                  # PID: random source pairs per set
+  samples: 1200                # Gaussian samples of each set's covariance for the shared-structure measures
+  input_only_scales: [0, 1, 10, 100, 1000]   # input strength on the fixed early network, times its early value
+  fov: 400                     # neurons of the simulated field of view for community detection
+  community_networks: 3
+  seed: 0
+  size_cm: [16, 11]
+
+supplementary_alternatives:    # intrinsic mechanisms against input-based alternatives (src/devcrit/alternatives.py, step 11)
+  seed: 0
+  n_networks: 5                # networks per case
+  n_sets: 10                   # random sets of model.network.n_record neurons per network
+  n_draws: 40                  # PID: random source pairs per set
+  fov: 400                     # neurons of the simulated field of view (early stage)
+  raster_steps: 30000          # time steps of the field-of-view raster
+  common_strengths: [0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0]    # variance c of an input common to all recorded neurons (private noise: 0.5)
+  community_tau: [0.0, 2.0, 10.0, 50.0, 100.0]  # correlation time of the common input (units of tau; 0 = white)
+  alt_q: [0.30, 0.35, 0.40]    # dominant mode: early g and mu_E with lower q (further from Type I) + common input
+  dominant_networks: 3         # networks per case for the dominant-mode comparison
+  dominant_draws: 20           # PID draws per set there (only the mutual information is used)
+  pattern_totals: [0.0, 1.0, 2.0, 4.0, 8.0]   # dominant mode, "input patterns only": total strength of the patterns
+  synergy_networks: 3          # early synergy: networks per case
+  synergy_draws: 20            # PID draws per set there
+  synergy_K: [20, 50, 100, 300]          # early synergy: number of pattern sources
+  synergy_a: [0.0, 0.5, 1.0, 1.5]        # profile parameter of their strengths (decay exponent, or log-SD; 0 = equal)
+  synergy_frac: [1.0, 0.5, 0.2]          # fraction of neurons each pattern reaches
+  synergy_total: [1.0, 2.0, 4.0, 8.0]    # total strength of the patterns
+  data_syn_early: 0.13                   # reference line, synergy of the data at P8, used only if the data results are not there
+
+shared_structure:              # collective modes within the analysed groups (Supplementary; src/devcrit/shared.py)
+  n_sets: 30                   # random sets of analysis.n_neurons per group (as the measures and the PID)
+  windows_s: [1, 2, 3, 5]      # coarse-graining windows; analysis.window_s is the main one, the others a robustness table
+  seed: 0
+  # Model: the same analysis on Gaussian samples of the exact covariance of each set
+  model_samples: 1200          # samples per set (as 1200 windows of 1 s)
+  model_networks: 10           # networks per model stage (also the model bars of Fig. 6)
+  model_seed: 0
+  # Early stage with heterogeneous private noise (control): log-SD of the noise variances and the connection
+  # probability that keeps the mean correlation similar
+  heterogeneity_control: {noise_sD: 1.2, q: 0.44}
+
+figure6:
+  early_age: 8
+  late_age: 14
+  ylims:                       # y limits per source size (widened if the data go beyond them)
+    1:  {Red: [0, 0.3], UN: [0, 0.15], Syn: [0, 0.1], Joint: [0, 0.45]}
+    49: {Red: [0, 1.5], UN: [0, 0.1], Syn: [0, 0.2], Joint: [0, 1.5]}
+  estimator: corrected         # shuffle-corrected PID, or "plugin"
+  model_legend: {1: [Red, upper left, [0.0, 1.2]]}   # legend of the two model curves: source size -> [panel (Red, UN, Syn, Joint), position, optional anchor (axes fraction)]
+  model_legend_shrink: 3       # legend font: this many points smaller than the axis labels
+  xlabel_shrink: 3             # data panels: x tick labels (P8, P14, Adult) this many points smaller
+  point_size: 5                # data panels: size of the subject points (matplotlib s)
+  tests:                       # brackets are drawn only for significant comparisons (p-values in the tables)
+    - {a: P14, b: Adult, alternative: less}
