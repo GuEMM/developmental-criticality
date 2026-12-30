@@ -311,7 +311,6 @@ supplementary_alternatives:    # intrinsic mechanisms against input-based altern
   fov: 400                     # neurons of the simulated field of view (early stage)
   raster_steps: 30000          # time steps of the field-of-view raster
   common_strengths: [0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0]    # variance c of an input common to all recorded neurons (private noise: 0.5)
-  community_tau: [0.0, 2.0, 10.0, 50.0, 100.0]  # correlation time of the common input (units of tau; 0 = white)
   alt_q: [0.30, 0.35, 0.40]    # dominant mode: early g and mu_E with lower q (further from Type I) + common input
   dominant_networks: 3         # networks per case for the dominant-mode comparison
   dominant_draws: 20           # PID draws per set there (only the mutual information is used)

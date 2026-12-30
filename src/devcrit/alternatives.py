@@ -9,8 +9,7 @@ critical surfaces) and an input-based alternative. These analyses show which one
   - dominant_mode, dominant_references: the early dominant mode from Type-I proximity (early network, with each
                      part of its background) or from structured input to networks further from Type-I
                      criticality (same g and mu_E, lower q): a common input, the input patterns, or both;
-                     correlations, spectrum, mutual information, the variance share of the common input, and the
-                     time scale of the leading mode (Modes) for a common input of increasing correlation time.
+                     correlations, spectrum, mutual information and the variance share of the common input.
   - synergy:         the early synergy of large groups for each part of the background and for input patterns
                      of many profiles.
   - robustness:      the model stages for variations of every detail of the structured background.
@@ -39,7 +38,7 @@ PATTERN_FAMILIES = [
 
 def _section(cfg):
     d = dict(seed=0, n_networks=5, n_sets=10, n_draws=40, fov=400, raster_steps=30000,
-             common_strengths=[0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0], community_tau=[0.0, 2.0, 10.0, 50.0, 100.0],
+             common_strengths=[0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0],
              alt_q=[0.30, 0.35, 0.40], dominant_networks=3, dominant_draws=20, pattern_totals=[0.0, 1.0, 2.0, 4.0, 8.0],
              synergy_networks=3, synergy_draws=20,
              synergy_K=[20, 50, 100, 300], synergy_a=[0.0, 0.5, 1.0, 1.5], synergy_frac=[1.0, 0.2],
@@ -56,7 +55,11 @@ CURRENT_COLUMNS = {"dominant_mode.csv": ["network", "row", "x", "lambda_out", "c
 
 def saved(cfg, name, log=print):
     """The saved table results/alternatives/<name>, or None if it is missing or was written by an older version."""
-    return background.read_current(results_dir(cfg) / name, CURRENT_COLUMNS[name], log)
+    df = background.read_current(results_dir(cfg) / name, CURRENT_COLUMNS[name], log)
+    if df is not None and "community_tau" in df:      # older files repeat each case for several input time scales
+        df = df.drop(columns=[c for c in df if c == "community_tau" or c.startswith("tau_")])
+        df = df.drop_duplicates(["network", "row", "x"], ignore_index=True)
+    return df
 
 
 def results_dir(cfg):
@@ -225,71 +228,6 @@ def _cov(cfg, X, d=None, Bs=None):
 # Early dominant mode: Type-I proximity or common input
 # --------------------------------------------------------------------------
 
-def _pc_vectors(C, sel, N, k=5):
-    """Leading k eigenvectors of the correlation matrix of the neurons `sel`, as projection vectors on the
-    z-scored activity (u_i / sigma_i), padded to all N neurons."""
-    Cs = C[np.ix_(sel, sel)]
-    s = np.sqrt(np.diag(Cs))
-    _, v = spectral.sorted_eig(background.correlation(Cs))
-    U = np.zeros((N, k))
-    U[sel] = v[:, :k] / s[:, None]
-    return U
-
-
-# --------------------------------------------------------------------------
-# Time scales of the collective modes (exact, linear dynamics)
-# --------------------------------------------------------------------------
-
-class Modes:
-    """Exact integrated autocorrelation times of projections u^T r of the stationary linear dynamics
-        dr = A r dt + sqrt(d_private) dW + Bs xi dt + sqrt(c) b xi_c dt,
-    where the columns of Bs are the shared external sources and b (the last column of B) a common input of
-    intensity c. The sources xi are white noise of unit intensity (tau_in = 0) or OU processes of correlation
-    time tau_in with the same zero-frequency power (d xi = -xi/tau_in dt + dW/tau_in), so the long-time
-    covariance does not depend on tau_in. Through the eigendecomposition of the (augmented) drift,
-    A = V diag(l) V^-1, with a = V^T u and M = V^-1 D V^-T:
-        tau(u) = sum_ij (a_i / -l_i) a_j M_ij / -(l_i + l_j)  /  sum_ij a_i a_j M_ij / -(l_i + l_j).
-    The decomposition is done once; D, and so M, is linear in c."""
-
-    def __init__(self, A, d_private, B, tau_in=0.0, ou=None, scaled=None):
-        """ou: boolean mask of the columns of B that are OU processes of correlation time tau_in (default: all
-        of them if tau_in > 0, none otherwise); the other sources are white. scaled: boolean mask of the columns
-        whose intensity is the factor c of times() (default: the last column); the others have intensity 1."""
-        N, K = A.shape[0], B.shape[1]
-        self.N = N
-        ou = np.full(K, bool(tau_in)) if ou is None else np.asarray(ou, bool) & bool(tau_in)
-        if scaled is None:
-            scaled = np.zeros(K, bool)
-            scaled[-1] = True
-        scaled = np.asarray(scaled, bool)
-        ok = np.flatnonzero(ou)
-        Ko = len(ok)
-        Aa = A if not Ko else np.block([[A, B[:, ok]], [np.zeros((Ko, N)), -np.eye(Ko) / tau_in]])
-        lam, V = np.linalg.eig(Aa)
-        Vi = np.linalg.inv(V)
-        Vr = Vi[:, :N]
-        cols = np.zeros((Vi.shape[0], K), complex)          # V^-1 times the noise vector of each source
-        w = np.flatnonzero(~ou)
-        if len(w):
-            cols[:, w] = Vr @ B[:, w]
-        if Ko:
-            cols[:, ok] = Vi[:, N:] / tau_in
-        M0 = d_private * (Vr @ Vr.T)
-        rest, sc = cols[:, ~scaled], cols[:, scaled]
-        M0 = M0 + rest @ rest.T
-        self.lam, self.V = lam, V
-        self.K = -1.0 / (lam[:, None] + lam[None, :])
-        self.MK0 = M0 * self.K
-        self.MKc = (sc @ sc.T) * self.K
-
-    def times(self, U, c=0.0):
-        a = self.V[: self.N].T @ U if self.V.shape[0] > self.N else self.V.T @ U
-        MK = self.MK0 + c * self.MKc if c else self.MK0
-        den = np.einsum("ik,ij,jk->k", a, MK, a)
-        num = np.einsum("ik,ij,jk->k", a / -self.lam[:, None], MK, a)
-        return (num / den).real
-
-
 DOMINANT_REFERENCES = [
     ("no structured input", dict(group_strength=0.0, patterns=0.0)),
     ("input groups only", dict(patterns=0.0)),
@@ -366,10 +304,8 @@ def dominant_mode(cfg, overwrite=False, log=print):
     The recorded neurons belong to the group that receives the common input.
     For each: mean and std of the correlations, lambda_1/lambda_2, mutual information of sources of the largest
     PID size, the outlier of the coupling matrix, the share of each recorded neuron's variance driven by
-    the common input, and the fraction of the recorded neurons that receive it (1 by construction). With the patterns
-    and common input, also the integrated autocorrelation time of the leading correlation mode and of modes 2-5, with the common input white or low-pass filtered with correlation
-    time tau_c (community_tau, units of tau; the other inputs white; the same long-time covariance for every
-    tau_c); the reference with white input. Mean over dominant_networks networks."""
+    the common input, and the fraction of the recorded neurons that receive it (1 by construction).
+    Mean over dominant_networks networks."""
     import copy
     f = results_dir(cfg) / "dominant_mode.csv"
     if not overwrite:
@@ -384,7 +320,6 @@ def dominant_mode(cfg, overwrite=False, log=print):
     big = max(int(x) for x in cfg["pid"]["source_sizes"])
     early = background.stage_point(cfg, "Early")
     nets = [("near Type I", early)] + [(f"q = {q:g}", dict(early, q=float(q))) for q in S["alt_q"]]
-    taus = [float(t) for t in S["community_tau"]]
     rows = []
     for label, p in nets:
         todo = ([("reference", "common", {}, [0.0])] if label == "near Type I" else
@@ -397,7 +332,6 @@ def dominant_mode(cfg, overwrite=False, log=print):
             XP = private * (X @ X.T)
             rng = np.random.default_rng([int(S["seed"]), 32, r])
             for row, xkind, ch, xs in todo:
-                modes = None                           # the drift does not depend on x within a row
                 for x in xs:
                     c = copy.deepcopy(cfg)
                     change = _bg_change(bg0, **ch)
@@ -424,22 +358,10 @@ def dominant_mode(cfg, overwrite=False, log=print):
                     xc = X @ (u * np.sqrt(cc))
                     st.update(lambda_out=lout, common_share=float(np.mean(xc[sel] ** 2 / d[sel])),
                               receive_common_input=np.nan if within is None else float(u[sel].mean()))
-                    if row in ("patterns and common input", "reference"):
-                        U = _pc_vectors(C, sets[0], N)
-                        slow = np.zeros(Bc.shape[1], bool)
-                        slow[-1] = True                # the common input
-                        if modes is None:
-                            modes = {t: Modes(A, private, Bc, t, slow) for t in (taus if row != "reference" else [0.0])}
-                        for t, md in modes.items():
-                            tt = md.times(U, cc)
-                            acc.setdefault((row, x, t), []).append(dict(st, tau_pc1=tt[0], tau_pc2to5=float(np.mean(tt[1:5]))))
-                    else:
-                        acc.setdefault((row, x, np.nan), []).append(st)
-        for (row, x, t), v in acc.items():
+                    acc.setdefault((row, x), []).append(st)
+        for (row, x), v in acc.items():
             d = pd.DataFrame(v).mean().to_dict()
-            if "tau_pc1" in d:
-                d["tau_ratio"] = d["tau_pc1"] / d["tau_pc2to5"]
-            rows.append(dict(network=label, row=row, x=x, community_tau=t, g=p["g"], q=p["q"], muE_sqrtN=p["muE_sqrtN"], **d))
+            rows.append(dict(network=label, row=row, x=x, g=p["g"], q=p["q"], muE_sqrtN=p["muE_sqrtN"], **d))
         log(f"dominant mode: {label} done")
     df = pd.DataFrame(rows)
     df.to_csv(f, index=False)
@@ -932,9 +854,7 @@ def dominant_mode_panels(cfg, df=None):
         every panel); blue star: the model (near Type-I criticality, full background), on the full-background
         line at the model's own input on the horizontal axis (the input groups act on the recorded community as a
         common input of variance group_common_variance; the patterns have the total strength of the early
-        background).
-    The time-scale ratios of dominant_mode (common input white or of correlation time tau_c) are cited in the
-    Supplementary text, without a figure."""
+        background)."""
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FuncFormatter, NullFormatter
     from . import plotting
@@ -997,8 +917,8 @@ def dominant_mode_panels(cfg, df=None):
 
 
 def dominant_mode_table(cfg, df=None):
-    """LaTeX table of dominant_mode for the patterns and common input: static measures, share of variance of the
-    common input, and the time-scale ratio for each tau_c; and the reference."""
+    """LaTeX table of dominant_mode for the patterns and common input: correlations, spectrum, mutual
+    information and share of variance of the common input; and the reference."""
     from .tables import latex_table
     from .shared import _fmt
     df = saved(cfg, "dominant_mode.csv") if df is None else df
@@ -1006,28 +926,20 @@ def dominant_mode_table(cfg, df=None):
         return None
     big = max(int(x) for x in cfg["pid"]["source_sizes"])
     sub = df[df.row.isin(["reference", "patterns and common input"])]
-    taus = sorted(sub.community_tau.dropna().unique())
     rows = []
     for (net, x), d in sub.groupby(["network", "x"], sort=False):
         r = d.iloc[0]
-        ratio = []
-        for t in taus:
-            v = d[d.community_tau == t].tau_ratio
-            ratio.append(_fmt(float(v.iloc[0]), 1) if len(v) else "")
         name = rf"near Type I, $q={r.q:g}$" if net == "near Type I" else rf"$q={r.q:g}$, $c={x:g}$"
         rows.append([name, _fmt(r.lambda_out), _fmt(r.mean_corr), _fmt(r.std_corr), _fmt(r.l1_over_l2, 1),
-                     _fmt(r[f"Joint_S{big}"]), _fmt(r.common_share), *ratio])
+                     _fmt(r[f"Joint_S{big}"]), _fmt(r.common_share)])
     private = float((background.settings(cfg) or {}).get("private", 1.0))
     cap = (r"The early dominant mode from proximity to Type-I criticality or from a common input. Near Type I: the "
-           r"early network with its full background (white input). The other rows: the early $g$ and $\mu_E$ with a "
+           r"early network with its full background. The other rows: the early $g$ and $\mu_E$ with a "
            r"lower connection probability $q$, further from Type-I criticality, with private noise, "
            r"the input patterns of the early background and an input common to all neurons of the "
            rf"recorded community, of variance $c$ (private noise: {_fmt(private)}). $\lambda_{{\mathrm{{out}}}}$: "
            rf"outlier of the coupling matrix. MI: sources of {big} neurons. Share: fraction of each neuron's variance "
-           r"driven by the common input. Ratio: integrated autocorrelation time of the leading correlation mode over "
-           r"the mean of modes 2--5, with the common input white or of correlation time $\tau_c$ (units of the "
-           r"neuronal time constant; the other inputs white). Mean over "
+           r"driven by the common input. Mean over "
            rf"{int(_section(cfg)['dominant_networks'])} networks.")
     header = ["Case", r"$\lambda_{\mathrm{out}}$", r"$\bar{c}$", r"$\delta c$", r"$\lambda_1/\lambda_2$", "MI", "Share"]
-    header += ["Ratio, white" if not t else rf"$\tau_c={t:g}$" for t in taus]
     return latex_table(rows, header, cap, "tab:supp_dominant_mode")

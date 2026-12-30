@@ -136,7 +136,7 @@ Files in `results/figures/`. The figures of the main text are assembled from the
 
 ## Results
 
-The results of the article are on Zenodo (DOI to be added). They include the deconvolved activity of the developmental
+The results of the article are on Zenodo ([doi:10.5281/zenodo.25802205](https://doi.org/10.5281/zenodo.25802205)). They include the deconvolved activity of the developmental
 recordings, the list of cells analysed in each one and the simulations of the phase diagram (Fig. 5). Unzip the file inside
 this folder. The scripts then find the results and skip the work already done. The adult rasters and correlations and the
 fields of view also need the public recordings ([`data/README.md`](data/README.md)).
@@ -158,6 +158,8 @@ If you use this code, please cite the article:
 
 > G. Menesse, J. J. Torres, E. G. Toribio, A. P. Millán and S. Di Santo, *Developmental Reorganization of Neuronal
 > Activity from One-Mode to Many-Mode Criticality* (2026), in preparation.
+
+If you use the files on Zenodo, please also cite them with their DOI ([10.5281/zenodo.25802205](https://doi.org/10.5281/zenodo.25802205)).
 
 If you use the recordings, please also cite their original sources ([`data/README.md`](data/README.md)).
 

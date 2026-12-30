@@ -27,3 +27,21 @@ preferred-citation:
   # When the article is out, delete the line `status` and add:
   # journal: "..."
   # doi: 10.xxxx/xxxxx
+references:
+  - type: data
+    title: 'Results and model simulations for "Developmental Reorganization of Neuronal Activity from One-Mode to Many-Mode Criticality"'
+    authors:
+      - family-names: Menesse
+        given-names: Gustavo
+      - family-names: Torres
+        given-names: "Joaquín J."
+      - family-names: Toribio
+        given-names: "Enrique G."
+      - family-names: Millán
+        given-names: "Ana P."
+      - family-names: Di Santo
+        given-names: Serena
+    year: 2026
+    publisher:
+      name: Zenodo
+    doi: 10.5281/zenodo.25802205

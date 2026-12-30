@@ -163,7 +163,7 @@ def config(subjects):
     cfg["supplementary_background"].update(n_networks=2, n_sets=3, n_draws=10, samples=400, fov=300, community_networks=2)
     cfg["supplementary_alternatives"].update(
         n_networks=2, n_sets=3, n_draws=10, fov=300, raster_steps=1000, common_strengths=[0.0, 0.5, 2.0],
-        community_tau=[0.0, 10.0], alt_q=[0.3, 0.4], dominant_networks=2, dominant_draws=5, pattern_totals=[0.0, 4.0],
+        alt_q=[0.3, 0.4], dominant_networks=2, dominant_draws=5, pattern_totals=[0.0, 4.0],
         synergy_networks=1, synergy_draws=5, synergy_K=[20, 100], synergy_a=[0.0, 1.0], synergy_frac=[1.0, 0.2],
         synergy_total=[1.0, 4.0])
     (ROOT / "config_test.yaml").write_text(

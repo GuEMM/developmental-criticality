@@ -11,7 +11,7 @@ critical surfaces, and an explanation based on the input. This step runs the tes
   dominant_mode.csv   the early dominant mode from Type-I proximity (early network) or from structured input to
                       networks further from Type-I criticality (lower q): a common input to one input group, the
                       input patterns, or both; correlations, spectrum, mutual information, variance share of the
-                      common input, and the time scale of the leading correlation mode
+                      common input
   dominant_references.csv   the early network near Type-I criticality with each part of its background
   synergy.csv         early synergy of large groups for each part of the background, and for input patterns
                       of different profiles (number of sources, decay of their strengths, sparse projections,
@@ -42,8 +42,8 @@ if "fov" in args.part:
 if "dominant_mode" in args.part:
     d = alternatives.dominant_mode(cfg, overwrite=args.overwrite)
     print(alternatives.dominant_references(cfg, overwrite=args.overwrite).round(3).to_string(index=False))
-    print(d[["network", "row", "x", "community_tau", "lambda_out", "mean_corr", "std_corr", "l1_over_l2", "Joint_S49",
-           "common_share", "tau_pc1", "tau_pc2to5", "tau_ratio"]]
+    print(d[["network", "row", "x", "lambda_out", "mean_corr", "std_corr", "l1_over_l2", "Joint_S49",
+           "common_share"]]
           .round(3).to_string(index=False))
 if "synergy" in args.part:
     sy = alternatives.synergy(cfg, overwrite=args.overwrite)
