@@ -15,7 +15,7 @@ notebooks/01_data.ipynb   the same analysis of the data, step by step, with its 
 notebooks/02_model.ipynb  the model at any point of the parameter space, and the figures of the model
 tools/make_test_data.py   small synthetic dataset to try the code
 data/                     input data (not included, see data/README.md)
-results/                  everything the code writes (not included)
+results/                  everything the code writes (not included, see "Results")
 ```
 
 ## Setup
@@ -133,6 +133,13 @@ Files in `results/figures/`. The figures of the main text are assembled from the
   private noise and an external input of fixed structure whose strength fades with age (`model.background`). The
   covariance is exact, and the recorded neurons come from the largest functional community of a field of view of 400
   neurons, detected as in the data.
+
+## Results
+
+The results of the article are on Zenodo (DOI to be added). They include the deconvolved activity of the developmental
+recordings, the list of cells analysed in each one and the simulations of the phase diagram (Fig. 5). Unzip the file inside
+this folder. The scripts then find the results and skip the work already done. The adult rasters and correlations and the
+fields of view also need the public recordings ([`data/README.md`](data/README.md)).
 
 ## Trying the code without the data
 

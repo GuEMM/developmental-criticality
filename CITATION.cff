@@ -4,6 +4,7 @@ title: "Code of: Developmental Reorganization of Neuronal Activity from One-Mode
 type: software
 version: 1.0.0
 license: MIT
+repository-code: "https://github.com/GuEMM/developmental-criticality"
 authors:
   - family-names: Menesse
     given-names: Gustavo
